@@ -104,6 +104,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
   const [ttsLoadProgress, setTtsLoadProgress] = useState(0);
   const [isFallbackMode, setIsFallbackMode] = useState(false);
   const [ttsErrorMessage, setTtsErrorMessage] = useState("");
+  const [ttsRetryVersion, setTtsRetryVersion] = useState(0);
 
   // 快取圖片與 Edge TTS 音訊
   const [loadedImages, setLoadedImages] = useState([]);
@@ -256,6 +257,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
     if (!script || !script.scenes || script.scenes.length === 0) return;
 
     let isMounted = true;
+    let activeController = null;
 
     const loadTtsAudiosData = async () => {
       setIsTtsLoading(true);
@@ -263,28 +265,22 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
       setIsFallbackMode(false);
       setTtsErrorMessage("");
       const audios = {};
+      setLoadedTtsAudios({});
+      ttsSourceNodesRef.current = {};
       const totalScenes = script.scenes.length;
       let completedCount = 0;
-      let circuitBroken = false; // 斷路器標記
 
-      // 🚶 循序 (Sequential) 載入語音旁白，加上 2 次重試與快速超時，防範卡死並自動斷路降級
+      // 循序載入，單幕失敗不影響其他幕。
       for (let index = 0; index < totalScenes; index++) {
         if (!isMounted) return;
 
         // ⏱️ 增加 300ms 間隔延遲，避免短時間內發送多個請求被微軟 API 速率限制 (Rate Limit) 阻擋
-        if (index > 0 && !circuitBroken) {
+        if (index > 0) {
           await new Promise(resolve => setTimeout(resolve, 300));
         }
 
         const scene = script.scenes[index];
         
-        if (circuitBroken) {
-          // 斷路器已啟動：不再請求雲端，直接走本地 fallback
-          completedCount++;
-          if (isMounted) setTtsLoadProgress(Math.round((completedCount / totalScenes) * 100));
-          continue;
-        }
-
         let success = false;
         let retryCount = 0;
         const maxRetries = 2; // 最多重試 2 次以節省等待時間
@@ -295,12 +291,12 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
           try {
             const url = getTtsApiUrl(scene.narration, ttsVoice, '+20%', sessionTimestampRef.current);
             
-            // ⏱️ 使用 AbortController 進行 10 秒超時控制，防止 TCP 掛起卡死並保留足夠時間給網路連線
+            // 包含音訊下載的完整等待時間，避免請求無限掛起。
             const controller = new AbortController();
-            timeoutId = setTimeout(() => controller.abort(), 10000);
+            activeController = controller;
+            timeoutId = setTimeout(() => controller.abort(), 30000);
             
             const res = await fetch(url, { signal: controller.signal });
-            clearTimeout(timeoutId);
             
             if (!isMounted) return;
             if (!res.ok) {
@@ -308,6 +304,8 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
               throw new Error(`HTTP 錯誤 ${res.status}: ${errBody || "伺服器未提供詳情"}`);
             }
             const blob = await res.blob();
+            clearTimeout(timeoutId);
+            if (!blob.size || !blob.type.startsWith('audio/')) throw new Error('伺服器未回傳有效音訊');
             
             // 轉成 Base64 Data URL 以相容 COEP 與 Web Audio API
             const reader = new FileReader();
@@ -343,7 +341,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
             // 友善格式化與儲存錯誤訊息
             if (isMounted) {
               const friendlyMessage = err.name === 'AbortError'
-                ? "連線逾時 (超過 10 秒未收到伺服器回應，可能是學校網路延遲或微軟語音服務連線延遲)"
+                ? "連線逾時（超過 30 秒未完成），請稍後重試"
                 : err.message;
               setTtsErrorMessage(friendlyMessage);
             }
@@ -351,8 +349,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
             if (retryCount < maxRetries) {
               await new Promise(resolve => setTimeout(resolve, 1000));
             } else {
-              console.error(`[Edge TTS] Scene ${index} 連續失敗，啟動斷路器，後續自動降級為本地語音。`);
-              circuitBroken = true;
+              console.error(`[Edge TTS] Scene ${index} 載入失敗，該幕改用瀏覽器語音。`);
               if (isMounted) setIsFallbackMode(true);
             }
           }
@@ -372,8 +369,9 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
 
     return () => {
       isMounted = false;
+      activeController?.abort();
     };
-  }, [script, ttsVoice]);
+  }, [script, ttsVoice, ttsRetryVersion]);
 
   // 同步 ref 狀態以供 requestAnimationFrame 內讀取
   useEffect(() => {
@@ -1171,45 +1169,13 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
     });
     setEditingSceneIndex(null);
 
-    // 重新載入編輯後的 Edge-TTS 語音旁白
-    try {
-      const url = getTtsApiUrl(editNarration, ttsVoice, '+20%', Date.now());
-      const res = await fetch(url);
-      const blob = await res.blob();
-      
-      // 轉成 Base64 Data URL 以相容 COEP 與 Web Audio API
-      const reader = new FileReader();
-      const dataUrl = await new Promise((resolve, reject) => {
-        reader.onloadend = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-      
-      const audioObj = new Audio(dataUrl);
-      
-      // ⏳ 等待音訊元資料 (Metadata) 載入，以取得真實語音時長
-      await new Promise((resolve) => {
-        if (audioObj.readyState >= 1) { // HAVE_METADATA 或更高
-          resolve();
-        } else {
-          audioObj.addEventListener('loadedmetadata', () => resolve(), { once: true });
-          audioObj.addEventListener('error', () => resolve(), { once: true });
-          setTimeout(resolve, 3000); // 3秒防卡死安全閾值
-        }
-      });
-
-      setLoadedTtsAudios(prev => ({
-        ...prev,
-        [index]: audioObj
-      }));
-    } catch (e) {
-      console.error("更新 TTS 失敗:", e);
-    }
+    // 更新腳本後由同一個載入流程重新產生旁白，避免重複請求互相覆蓋。
   };
 
   // 10. 匯出下載影片與混音
   const handleExportVideo = async () => {
-    if (isExporting) return;
+    if (isExporting || isTtsLoading) return;
+    if (ttsEnabled && isFallbackMode && !window.confirm('部分旁白未產生音檔，瀏覽器備用語音無法錄進影片。仍要匯出嗎？')) return;
     
     setIsExporting(true);
     setExportStatus("recording");
@@ -1739,7 +1705,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
                 </span>
               ) : isFallbackMode ? (
                 <span style={{ color: '#f59e0b', fontWeight: 'bold', display: 'block' }}>
-                  ⚠️ 雲端語音載入失敗，已降級為本地語音 (Web Speech API) 播放！
+                  ⚠️ 部分旁白載入失敗，預覽將使用瀏覽器語音；備用語音不會錄入影片。
                   {ttsErrorMessage && (
                     <span style={{ display: 'block', fontSize: '0.7rem', color: '#ef4444', marginTop: '4px', whiteSpace: 'pre-wrap', wordBreak: 'break-all', backgroundColor: 'rgba(239, 68, 68, 0.08)', padding: '0.5rem', borderRadius: '4px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
                       詳細錯誤：{ttsErrorMessage}
@@ -1750,6 +1716,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
                 "已啟用微軟高品質 Neural 語音，效果自然且極具人聲質感！"
               )}
             </p>
+            {isFallbackMode && !isTtsLoading && <button type="button" onClick={() => setTtsRetryVersion(v => v + 1)}>重新載入語音</button>}
           </div>
         </div>
 
