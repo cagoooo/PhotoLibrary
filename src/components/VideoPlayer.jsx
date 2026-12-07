@@ -105,6 +105,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
   const [isFallbackMode, setIsFallbackMode] = useState(false);
   const [ttsErrorMessage, setTtsErrorMessage] = useState("");
   const [ttsRetryVersion, setTtsRetryVersion] = useState(0);
+  const [ttsVoiceSubstituted, setTtsVoiceSubstituted] = useState(false);
 
   // 快取圖片與 Edge TTS 音訊
   const [loadedImages, setLoadedImages] = useState([]);
@@ -264,6 +265,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
       setTtsLoadProgress(0);
       setIsFallbackMode(false);
       setTtsErrorMessage("");
+      setTtsVoiceSubstituted(false);
       const audios = {};
       setLoadedTtsAudios({});
       ttsSourceNodesRef.current = {};
@@ -303,6 +305,8 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
               const errBody = await res.text().catch(() => "");
               throw new Error(`HTTP 錯誤 ${res.status}: ${errBody || "伺服器未提供詳情"}`);
             }
+            const actualVoice = res.headers.get('X-TTS-Voice');
+            if (actualVoice && actualVoice !== ttsVoice) setTtsVoiceSubstituted(true);
             const blob = await res.blob();
             clearTimeout(timeoutId);
             if (!blob.size || !blob.type.startsWith('audio/')) throw new Error('伺服器未回傳有效音訊');
@@ -1717,6 +1721,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
               )}
             </p>
             {isFallbackMode && !isTtsLoading && <button type="button" onClick={() => setTtsRetryVersion(v => v + 1)}>重新載入語音</button>}
+            {ttsVoiceSubstituted && <p style={{ color: '#f59e0b', fontSize: '0.75rem' }}>部分旁白因原聲音暫時無法使用，已改用臺灣女聲曉臻。</p>}
           </div>
         </div>
 
