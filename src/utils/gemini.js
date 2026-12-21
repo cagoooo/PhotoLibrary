@@ -42,9 +42,9 @@ export async function generateVideoScript(files, activityTitle, activityDescript
   // 1. 初始化 Gemini SDK
   const genAI = new GoogleGenerativeAI(apiKey);
   
-  // 2. 依照 2026-06-16 最新選用規範，使用 gemini-2.5-flash-lite 模型
+  // 2. 依照 2026-06-16 最新選用規範，使用 gemini-3.5-flash-lite 模型（2.5 系列新金鑰已無法使用）
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash-lite",
+    model: "gemini-3.5-flash-lite",
     generationConfig: {
       responseMimeType: "application/json",
     }
@@ -146,8 +146,8 @@ export async function testApiKey(apiKey) {
   }
   
   const genAI = new GoogleGenerativeAI(apiKey);
-  // 使用最輕巧的 gemini-2.5-flash-lite 模型
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-lite" });
+  // 使用最輕巧的 gemini-3.5-flash-lite 模型
+  const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite" });
   
   try {
     // 發送一個極其簡單的 prompt
@@ -179,9 +179,9 @@ export async function refinePromoCopy(videoScript, apiKey) {
 
   // 1. 初始化
   const genAI = new GoogleGenerativeAI(apiKey);
-  // 使用推薦的穩定模型 gemini-2.5-flash-lite
+  // 使用推薦的穩定模型 gemini-3.5-flash-lite
   const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash-lite"
+    model: "gemini-3.5-flash-lite"
   });
 
   // 2. 準備場景旁白資訊
