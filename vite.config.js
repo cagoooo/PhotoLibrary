@@ -25,7 +25,7 @@ function edgeTtsPlugin() {
           try {
             const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
             const text = url.searchParams.get('text');
-            const voice = url.searchParams.get('voice') || 'zh-TW-YunJheNeural';
+            const voice = url.searchParams.get('voice') || 'zh-TW-HsiaoChenNeural';
             const rate = url.searchParams.get('rate') || '+20%';
 
             // 1. 如果完全沒有傳入 text 參數

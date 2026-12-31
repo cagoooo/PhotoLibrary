@@ -100,7 +100,7 @@ export default function VideoPlayer({ images, script, onUpdateScript }) {
   const [editDuration, setEditDuration] = useState(4);
 
   // Edge-TTS 人聲選項狀態
-  const [ttsVoice, setTtsVoice] = useState('zh-TW-YunJheNeural');
+  const [ttsVoice, setTtsVoice] = useState('zh-TW-HsiaoChenNeural');
   const [ttsLoadProgress, setTtsLoadProgress] = useState(0);
   const [isFallbackMode, setIsFallbackMode] = useState(false);
   const [ttsErrorMessage, setTtsErrorMessage] = useState("");

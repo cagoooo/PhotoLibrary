@@ -3,7 +3,7 @@ const { MsEdgeTTS, OUTPUT_FORMAT } = require("msedge-tts");
 
 exports.tts = onRequest({ cors: true, timeoutSeconds: 60, memory: "256MiB" }, async (req, res) => {
   const text = req.query.text;
-  const voice = req.query.voice || "zh-TW-YunJheNeural";
+  const voice = req.query.voice || "zh-TW-HsiaoChenNeural";
   const rate = req.query.rate || "+20%";
   if (typeof text !== "string" || !text.trim() || text.length > 2000 ||
       typeof voice !== "string" || !/^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(voice) ||
