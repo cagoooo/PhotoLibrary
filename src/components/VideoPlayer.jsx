@@ -19,9 +19,8 @@ const BGM_TEMPLATES = {
   retro: "./audio/retro.mp3"
 };
 
-// 微軟 Edge-TTS 11 種語音選項 (包括台灣、普通話及粵語，極具人聲質感)
+// 微軟 Edge-TTS 10 種語音選項 (包括台灣、普通話及粵語，極具人聲質感)
 const TTS_VOICES = [
-  { value: 'zh-TW-YunJheNeural', label: '臺灣男聲 - 雲哲 (沉穩自然)' },
   { value: 'zh-TW-HsiaoChenNeural', label: '臺灣女聲 - 曉臻 (親切溫柔)' },
   { value: 'zh-TW-HsiaoYuNeural', label: '臺灣女聲 - 曉雨 (自然流暢)' },
   { value: 'zh-CN-XiaoxiaoNeural', label: '普通話女聲 - 曉曉 (活潑生動)' },
